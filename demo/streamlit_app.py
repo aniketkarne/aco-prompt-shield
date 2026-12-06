@@ -49,7 +49,9 @@ def load_detectors():
     h = HeuristicDetector()
     try:
         m = MLDetector()
-        ml_available = m.loaded
+        # The model loads lazily; warm it here so the "one-time model load"
+        # happens at detector setup, not mid-analysis.
+        ml_available = m.ensure_loaded()
     except Exception as e:
         st.warning(f"ML detector unavailable: {e}. Running heuristics + structural only.")
         m = None

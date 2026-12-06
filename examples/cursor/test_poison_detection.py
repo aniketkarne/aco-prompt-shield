@@ -35,7 +35,9 @@ def main() -> int:
     try:
         from shield_mcp.detectors.ml_models import MLDetector  # noqa: E402
         m = MLDetector()
-        ml_available = m.loaded
+        # The model loads lazily; pay the load cost now so per-prompt
+        # timings below measure inference, not model loading.
+        ml_available = m.ensure_loaded()
     except Exception as e:
         print(f"  (ML detector unavailable: {e} — running heuristics + structural only)\n")
 

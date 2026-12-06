@@ -183,6 +183,22 @@ Restart Claude Desktop. Every prompt now goes through `aco-prompt-shield` first.
 }
 ```
 
+### Health Check
+
+The `shield_status` tool reports which layers are live — without loading anything:
+
+```json
+// Output
+{
+  "ml_status": "not_loaded",   // "loaded" | "not_loaded" | "failed"
+  "model_name": "protectai/deberta-v3-base-prompt-injection-v2",
+  "offline_mode": false,
+  "risk_threshold": 0.7
+}
+```
+
+`"not_loaded"` is normal at startup — the model loads on the first analyzed prompt. `"failed"` means the ML layer could not load and the shield is running in degraded mode (heuristics + structural only).
+
 ### Programmatic (Python)
 
 ```python
@@ -212,7 +228,7 @@ from shield_mcp.detectors.structural import StructuralDetector
 class ShieldAPI:
     def __init__(self):
         self.h = HeuristicDetector()
-        self.m = MLDetector()   # Loads DeBERTa model on first init
+        self.m = MLDetector()   # Lazy-loads the DeBERTa model on first analysis
         self.s = StructuralDetector()
 
     def analyze(self, prompt: str) -> dict:
@@ -251,7 +267,7 @@ print(result)
 | `SHIELD_LOG_DIR` | `~/.shield-mcp/logs/` | Where to write detection logs |
 | `SHIELD_MODEL_NAME` | `protectai/deberta-v3-base-prompt-injection-v2` | HuggingFace model ID |
 | `HF_HOME` | `~/.cache/huggingface/` | HuggingFace model cache directory |
-| `SHIELD_OFFLINE_MODE` | `false` | Skip ML check if model unavailable |
+| `SHIELD_OFFLINE_MODE` | `false` | Never download models — load only from the local cache; skip the ML layer if the model isn't cached |
 
 ### `shield_config.json`
 
@@ -275,7 +291,7 @@ Create `shield_config.json` in your working directory to override defaults or en
 | `log_dir` | `~/.shield-mcp/logs/` | Where to write detection logs |
 | `model_cache_dir` | `~/.cache/huggingface/` | HuggingFace cache directory (overridden by `HF_HOME` env var) |
 | `model_name` | `protectai/deberta-v3-base-prompt-injection-v2` | HuggingFace model ID |
-| `offline_mode` | `false` | Skip ML check entirely if model unavailable |
+| `offline_mode` | `false` | Never download models — load only from the local cache; skip the ML layer if the model isn't cached |
 
 ---
 
@@ -402,7 +418,7 @@ pytest
 Regex patterns catch well-known jailbreak templates. Runs in <1ms.
 
 ### Level 2 — Semantic ML (DeBERTa v3)
-`protectai/deberta-v3-base-prompt-injection-v2` classifies intent. First run downloads ~400MB model, then runs entirely offline.
+`protectai/deberta-v3-base-prompt-injection-v2` classifies intent. The model loads lazily on the first analyzed prompt — server startup never blocks on it. The first run downloads ~400MB, then runs entirely offline. If the model can't load, the shield logs it once and keeps running on Levels 1 and 3 (check `shield_status`).
 
 ### Level 3 — Structural
 Base64/Hex decoding + Shannon entropy analysis catches obfuscated payloads.
@@ -437,8 +453,9 @@ pip install mcp
 **ML model fails to load**
 ```bash
 pip install transformers torch
-# Model auto-downloads on first run (~400MB)
+# Model auto-downloads on first analysis (~400MB)
 ```
+The failure is logged once and the shield keeps running on the heuristic and structural layers. Call the `shield_status` tool to confirm: `"ml_status": "failed"` means the ML layer is down. For air-gapped deployments, set `SHIELD_OFFLINE_MODE=true` to skip the download attempt entirely and use only the local cache.
 
 **Claude Desktop doesn't see the tool**
 Restart Claude Desktop completely. The MCP server is loaded on startup.
