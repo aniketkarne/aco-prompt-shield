@@ -2,6 +2,46 @@
 
 All notable changes will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Config precedence was inverted.** The README documents environment
+  variables as taking precedence over `shield_config.json`, but the code
+  applied the JSON file on top of the environment — so every `-e` override
+  was silently ignored when a `shield_config.json` was present (the
+  README's own Docker example does exactly that). Env vars now win.
+- **`SHIELD_OFFLINE_MODE` was parsed and documented but never read.**
+  Setting it still triggered a ~400MB model download attempt on an
+  air-gapped host. The ML layer now loads with `local_files_only` when
+  offline mode is on: cached model or no ML layer, never a download.
+- **The ML model loaded at import time.** `aco-prompt-shield` blocked on a
+  model download/load before the MCP handshake completed, so the server
+  looked dead to Claude Desktop / Cursor on first start. The model now
+  loads lazily on the first analyzed prompt (`MLDetector(eager=True)` is
+  still available to warm it up front).
+- **Silent degradation had no visibility.** A failed model load is now
+  logged once with a degraded-mode notice, and the new `shield_status` MCP
+  tool reports which layers are live — without triggering the lazy load.
+- **Tokenizer ignored `model_cache_dir`.** Only the model weights respected
+  it; the tokenizer always landed in the default HF cache. Both now share
+  the configured cache dir.
+- **`pytest` collected the demo/benchmark scripts.** `demo/test_everything.py`
+  and `examples/cursor/test_poison_detection.py` match `test_*.py`, so the
+  documented `pytest` run downloaded a 400MB model and ran a throughput
+  benchmark (and failed collection outright on machines without torch).
+  Collection is now scoped to `tests/`.
+- **Docker pre-cache could ship an image without the model.** The build
+  step now asserts the model actually loaded, and `CMD` uses the
+  `aco-prompt-shield` entry point from `pyproject.toml`.
+
+### Tests
+- `tests/test_config_priority.py` pins the env > JSON > defaults
+  precedence for every documented knob.
+- `tests/test_ml_lifecycle.py` pins the lazy-load, single-attempt failure
+  and offline-mode contracts.
+- `tests/test_server_status.py` pins the `shield_status` contract
+  (including "reporting status must not load the model").
+
 ## [0.1.5] - 2026-10-16
 
 ### Fixed

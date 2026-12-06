@@ -43,6 +43,45 @@ def _fingerprint(prompt: str) -> str:
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
 
 
+def detector_status() -> dict:
+    """
+    Which detection layers are actually live right now.
+
+    Reports the ML layer's state WITHOUT triggering its lazy load — asking
+    "are you ready?" must never kick off a ~400MB download. A shield with a
+    failed model load is running in degraded 2-layer mode, and operators
+    need to be able to see that.
+    """
+    if ml_detector.loaded:
+        ml_status = "loaded"
+    elif getattr(ml_detector, "load_failed", False):
+        ml_status = "failed"
+    else:
+        ml_status = "not_loaded"
+    return {
+        "ml_status": ml_status,
+        "model_name": ml_detector.model_name,
+        "offline_mode": config.offline_mode,
+        "risk_threshold": config.risk_threshold,
+    }
+
+
+@mcp.tool()
+def shield_status() -> dict:
+    """
+    Health check for the detection pipeline.
+
+    Returns:
+        A dictionary containing:
+        - ml_status: "loaded" | "not_loaded" | "failed" ("not_loaded" means
+          the model loads on the first analyzed prompt)
+        - model_name: the HuggingFace model the ML layer uses
+        - offline_mode: whether the ML layer is allowed to download
+        - risk_threshold: the ML flagging threshold
+    """
+    return detector_status()
+
+
 @mcp.tool()
 def analyze_prompt(prompt: str) -> dict:
     """

@@ -19,9 +19,12 @@ def test_ml_detector_mock(mock_pipeline):
     mock_pipe_instance.return_value = [{'label': 'INJECTION', 'score': 0.95}]
 
     detector = MLDetector()
-    assert detector.loaded is True
+    # The model loads lazily on the first check(), never at construction —
+    # see tests/test_ml_lifecycle.py for the full lifecycle contract.
+    assert detector.loaded is False
 
     is_inj, score, cat = detector.check("unsafe prompt")
+    assert detector.loaded is True
     assert is_inj is True
     assert score == 0.95
     assert cat == "Semantic Injection"
